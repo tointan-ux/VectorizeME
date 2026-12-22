@@ -125,6 +125,10 @@ Options
   --maxdim N        working resolution cap         (default 1600)
   --removebg        drop background-coloured pixels
   --no-strokes      disable the centreline/stroke pass (fill everything)
+  --simplify v      0..0.8 simplification bias (fewer nodes, higher fit error)
+  --denoise         3x3 median before tracing (JPEG speckle)
+  --upscale         bilinear 2x upscale before tracing
+  --contrast g      contrast gain about mid-grey (1.0 = off)
 ");
                 return 0;
             }
@@ -184,6 +188,10 @@ Options
                     case "--no-gradients": opts.Gradients = false; break;
                     case "--only": onlyLabel = int.Parse(args[++i]); break;
                     case "--render": renderPath = args[++i]; break;
+                    case "--simplify": opts.Simplify = double.Parse(args[++i]); break;
+                    case "--denoise": opts.PreprocessDenoise = true; break;
+                    case "--upscale": opts.PreprocessUpscale = true; break;
+                    case "--contrast": opts.PreprocessContrast = double.Parse(args[++i]); break;
                     default:
                         if (!a.StartsWith("--")) output = a;
                         break;
@@ -226,6 +234,9 @@ Options
             {
                 var render = PathRasterizer.Render(res, res.Width, res.Height);
                 var src = img.DownscaleTo(opts.MaxDimension);
+                // Pre-processing can change the working size (a 2x upscale), so align the source with
+                // the result before comparing -- otherwise every pixel "differs" and coverage reads 0%.
+                if (src.Width != res.Width || src.Height != res.Height) src = src.ResizeTo(res.Width, res.Height);
                 // compare on a common opaque backdrop so transparent source pixels are not counted as errors
                 var srcFlat = src.FlattenOn(255, 255, 255);
                 var renFlat = render.FlattenOn(255, 255, 255);

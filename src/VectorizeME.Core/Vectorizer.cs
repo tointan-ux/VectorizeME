@@ -43,21 +43,39 @@ namespace VectorizeME.Core
         public bool StrokePass { get; set; } = false;
         public double StrokeMaxWidth { get; set; } = 8.0;
 
+        /// <summary>
+        /// 0..0.8 simplification bias. Scales both fit and simplify tolerance, trading node count for
+        /// fit error — a 4-colour logo can otherwise emit thousands of nodes and a 300 KB SVG. 0 keeps
+        /// the preset's tolerances exactly, so the default output is unchanged.
+        /// </summary>
+        public double Simplify { get; set; } = 0.0;
+
+        /// <summary>3x3 median before tracing. For JPEG sources whose compression speckle is traced as detail.</summary>
+        public bool PreprocessDenoise { get; set; } = false;
+
+        /// <summary>Bilinear 2x upscale before tracing, so curve nodes land on a finer grid.</summary>
+        public bool PreprocessUpscale { get; set; } = false;
+
+        /// <summary>Contrast gain about mid-grey; 1.0 is a no-op.</summary>
+        public double PreprocessContrast { get; set; } = 1.0;
+
+        double SimplifyGain => 1.0 + Math.Clamp(Simplify, 0, 0.8) * 4.0;
+
         public double FitTolerance => Quality switch
         {
             QualityPreset.Low => 1.2,
             QualityPreset.High => 0.30,
             QualityPreset.VeryHigh => 0.16,
             _ => 0.55,
-        };
+        } * SimplifyGain;
 
-        public double SimplifyEps => Quality switch
+        public double SimplifyEps => SimplifyGain * (Quality switch
         {
             QualityPreset.Low => 0.9,
             QualityPreset.High => 0.22,
             QualityPreset.VeryHigh => 0.12,
             _ => 0.38,
-        };
+        });
     }
 
     public sealed class VectorLayer
@@ -179,7 +197,14 @@ namespace VectorizeME.Core
 
         static ImageBuffer Prepare(ImageBuffer source, VectorizeOptions opt)
         {
-            var img = source.DownscaleTo(opt.MaxDimension);
+            var img = source;
+            if (Math.Abs(opt.PreprocessContrast - 1.0) > 1e-6)
+                img = Preprocess.Contrast(img, opt.PreprocessContrast);
+            if (opt.PreprocessDenoise)
+                img = Preprocess.Median3(img);
+            if (opt.PreprocessUpscale)
+                img = Preprocess.Upscale2x(img);
+            img = img.DownscaleTo(opt.MaxDimension);
             if (opt.RemoveBackground) img = FlattenOnWhite(img);
             else if (img.HasTransparency()) img = CompositeSoftAlpha(img);
             return img;

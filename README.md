@@ -125,6 +125,61 @@ anti-aliasing slivers inside a filled logo are not stroked).
 It reaches 91.75%, which is why it is not the default. It was built to work around the ring bug and
 is kept only for inputs where filling genuinely cannot represent the ink.
 
+## User interface
+
+The app is a three-column WPF window: settings and results on the left, canvas in the middle, palette
+on the right.
+
+**State is never contradictory.** With automatic colour count on, the Colours slider is disabled and the
+value reads `Auto: 8` (the count actually used) instead of a stale slider number. The result panel has a
+`Gradients` row that says `none found` when the option is on but every region failed the gates, so you
+can tell the option ran rather than guessing from the picture. When the dominant palette colour is
+near-white and covers most of the canvas, an inline hint offers *Remove background* with the hex and
+share it found.
+
+**The canvas is the point.** Scroll-wheel zoom about the cursor, drag to pan, `Fit` / `100%` buttons with
+a live zoom indicator, and a transparency checkerboard drawn behind the image so white artwork is not
+mistaken for canvas background. The Original view keeps the alpha channel for this reason; comparison
+paths still flatten onto white, because there the common backdrop is what makes a difference meaningful.
+
+**The trace loop.** Settings re-trace automatically after a 300 ms pause, so the Trace button is optional
+(T is the shortcut). While tracing, the overlay reports elapsed seconds — honest, because the tracer
+cannot report partial progress and a fake percentage would be a lie. Result metrics are label-left,
+value-right pairs, with a quality badge (Excellent ≥ 97%, Good ≥ 93%, else Rough), an estimated SVG size,
+and a warning when the node count is heavy.
+
+**Export honours the palette.** Unticking a colour now removes its layer from the SVG *and* the EPS. Before
+this change the ticks only affected the preview, so the panel's own instruction was false. After writing a
+file a toast offers *Open folder*.
+
+### What the knobs actually measure
+
+Measured on a real 455×446 JPEG logo (4 colours, 394 paths, 8,187 nodes, 330 KB SVG):
+
+| change | nodes | coverage | note |
+|---|---|---|---|
+| default (Medium) | 8,187 | 96.41% | |
+| Simplify 0.2 | 7,982 | — | −2.5% nodes |
+| Simplify 0.8 | 7,945 | 95.09% (with Min region 12) | **only −3% nodes** |
+| Min region 24 | 9,874 | 95.96% | more nodes, not fewer |
+| Denoise | 13,606 | 96.99% | +0.6 pp coverage, **+66% nodes** |
+| Upscale 2× | 68,403 | 97.01% | +0.6 pp for 8× the nodes and ~4× the time |
+| Denoise + Upscale | 19,852 | 97.17% | best coverage measured, very heavy |
+
+Two honest conclusions. First, **the node count on that logo is not over-fitting**: 394 small paths
+averaging ~20 nodes each, mostly laurel detail and JPEG speckle, so a tolerance knob barely moves it
+(3%). Second, **denoise helps coverage and hurts size** on this image, the opposite of the intuitive
+assumption — the switch is labelled with its measured trade rather than a promise. Both pre-processing
+options are off by default.
+
+### Not implemented
+
+Deliberately left out rather than half-built: a before/after split slider, undo/redo and
+compare-with-previous, palette colour editing and merge-by-drag, an export dialog with format/size
+options, a pixel-grid view, and cancellation of an in-flight trace (which needs a cancellation token
+threaded through the pipeline, not a UI button). Multi-select-and-merge and PDF export are the two most
+likely next steps.
+
 ## Verification
 
 `verify` renders the resulting paths with the project's own nonzero-winding scanline rasteriser

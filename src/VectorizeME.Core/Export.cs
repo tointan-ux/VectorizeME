@@ -11,9 +11,16 @@ namespace VectorizeME.Core
     {
         static string N(double v) => v.ToString("0.00", CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// Labels the UI has unticked. Both exporters honour this: the panel says "untick to exclude
+        /// from export", and until this existed the tick only changed the preview.
+        /// </summary>
+        static HashSet<int> DisabledLabels(VectorizationResult res) =>
+            new HashSet<int>(res.Palette.Where(p => !p.Enabled).Select(p => p.LabelIndex));
+
         public static void WriteSvg(Stream s, VectorizationResult res)
         {
-            using var w = new StreamWriter(s, new UTF8Encoding(false));
+            using var w = new StreamWriter(s, new UTF8Encoding(false), 1 << 14, leaveOpen: true);
             w.NewLine = "\n";
             w.WriteLine("<?xml version=\"1.0\" encoding=\"UTF-8\" ?>");
             w.WriteLine("<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">");
@@ -23,13 +30,15 @@ namespace VectorizeME.Core
             // anchored to the image, so a consumer that scales the artwork moves the fill with the shape.
             // A mesh is exported as one clipPath (the region) plus a rect per patch, each with its own
             // userSpaceOnUse linearGradient — plain SVG 1.1, no <meshgradient> needed.
-            bool anyGrad = res.Layers.Any(l => l.Paths.Count > 0 && (l.Gradient != null || l.Mesh != null));
+            var hidden = DisabledLabels(res);
+            bool anyGrad = res.Layers.Any(l => l.Paths.Count > 0 && !hidden.Contains(l.Label)
+                                               && (l.Gradient != null || l.Mesh != null));
             if (anyGrad)
             {
                 w.WriteLine("  <defs>");
                 foreach (var layer in res.Layers)
                 {
-                    if (layer.Paths.Count == 0) continue;
+                    if (layer.Paths.Count == 0 || hidden.Contains(layer.Label)) continue;
 
                     if (layer.Mesh != null)
                     {
@@ -64,7 +73,7 @@ namespace VectorizeME.Core
 
             foreach (var layer in res.Layers)
             {
-                if (layer.Paths.Count == 0) continue;
+                if (layer.Paths.Count == 0 || hidden.Contains(layer.Label)) continue;
                 double op = layer.Color.A / 255.0;
 
                 if (layer.Mesh != null)
@@ -143,7 +152,7 @@ namespace VectorizeME.Core
 
         public static void WriteEps(Stream s, VectorizationResult res)
         {
-            using var w = new StreamWriter(s, new UTF8Encoding(false));
+            using var w = new StreamWriter(s, new UTF8Encoding(false), 1 << 14, leaveOpen: true);
             w.NewLine = "\n";
             w.WriteLine("%!PS-Adobe-3.0 EPSF-3.0");
             w.WriteLine($"%%BoundingBox: 0 0 {(int)Math.Ceiling((double)res.Width)} {(int)Math.Ceiling((double)res.Height)}");
@@ -153,9 +162,10 @@ namespace VectorizeME.Core
             w.WriteLine($"0 {res.Height} translate");
             w.WriteLine("1 -1 scale");
             w.WriteLine("1 setlinejoin 1 setlinecap");
+            var hiddenEps = DisabledLabels(res);
             foreach (var layer in res.Layers)
             {
-                if (layer.Paths.Count == 0) continue;
+                if (layer.Paths.Count == 0 || hiddenEps.Contains(layer.Label)) continue;
                 // PostScript 3 could express this as an axial shading, but EPS consumers vary and a partially
 // supported file is worse than an honest approximation. The mid stop keeps the average colour
 // right; the comment tells a reader why it is flat.
@@ -240,9 +250,10 @@ namespace VectorizeME.Core
                     else { img.Pixels[i] = 255; img.Pixels[i + 1] = 255; img.Pixels[i + 2] = 255; img.Pixels[i + 3] = 255; }
                 }
 
+            var hiddenRaster = new HashSet<int>(res.Palette.Where(pe => !pe.Enabled).Select(pe => pe.LabelIndex));
             foreach (var layer in res.Layers)
             {
-                if (layer.Paths.Count == 0) continue;
+                if (layer.Paths.Count == 0 || hiddenRaster.Contains(layer.Label)) continue;
                 var polys = layer.Paths.Select(p => Flatten(p, sx, sy)).ToList();
                 for (int y = 0; y < height; y++)
                 {

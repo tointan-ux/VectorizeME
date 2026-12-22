@@ -292,4 +292,11 @@ public static class Render
 
     /// <summary>Composites a transparent image over white for display.</summary>
     public static BitmapSource FlattenForDisplay(ImageBuffer img) => ToBitmap(img.FlattenOn(255, 255, 255));
+
+    /// <summary>
+    /// Display path that keeps the alpha channel, so the transparency checkerboard behind the canvas
+    /// shows through. FlattenForDisplay is for comparisons (where a common backdrop is required), not
+    /// for looking at an image whose transparency is the point.
+    /// </summary>
+    public static BitmapSource DisplayBitmap(ImageBuffer img) => ToBitmap(img);
 }

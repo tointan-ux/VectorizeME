@@ -3,10 +3,18 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:VectorizeME.App"
         Title="VectorizeME — bitmap to vector tracer"
-        Height="860" Width="1320" MinHeight="620" MinWidth="1080"
+        Height="900" Width="1380" MinHeight="640" MinWidth="1120"
         Background="{StaticResource Bg}"
         WindowStartupLocation="CenterScreen"
-        AllowDrop="True" Drop="Window_Drop" DragOver="Window_DragOver">
+        AllowDrop="True" Drop="Window_Drop" DragOver="Window_DragOver"
+        PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
+
+    <Window.Resources>
+        <!-- one place for the panel gutters, so the three columns line up -->
+        <Style x:Key="RowLabel" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
 
     <Grid Margin="0">
         <Grid.RowDefinitions>
@@ -35,9 +43,14 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="OpenButton" Content="Open image…" Click="OpenButton_Click" Margin="0,0,8,0"/>
-                    <Button x:Name="ExportSvgButton" Content="Export SVG" Click="ExportSvg_Click" IsEnabled="False" Margin="0,0,8,0"/>
-                    <Button x:Name="ExportEpsButton" Content="Export EPS" Click="ExportEps_Click" IsEnabled="False"/>
+                    <Button x:Name="OpenButton" Content="Open image…" Click="OpenButton_Click" Margin="0,0,8,0"
+                            ToolTip="Open an image (Ctrl+O). You can also drop one on the window or paste with Ctrl+V."/>
+                    <Button x:Name="ExportSvgButton" Content="Export SVG" Click="ExportSvg_Click" IsEnabled="False"
+                            Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"
+                            ToolTip="Write the traced result as SVG. Enabled once a trace exists."/>
+                    <Button x:Name="ExportEpsButton" Content="Export EPS" Click="ExportEps_Click" IsEnabled="False"
+                            Style="{StaticResource SecondaryButton}"
+                            ToolTip="Write the traced result as EPS."/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -45,101 +58,179 @@
         <!-- ============ body ============ -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="292"/>
+                <ColumnDefinition Width="304"/>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="248"/>
+                <ColumnDefinition Width="258"/>
             </Grid.ColumnDefinitions>
 
-            <!-- settings panel -->
+            <!-- ============ settings ============ -->
             <Border Grid.Column="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Stroke}" BorderThickness="0,0,1,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,14">
                     <StackPanel>
                         <TextBlock Text="Trace settings" Style="{StaticResource H1}" Margin="0,0,0,12"/>
 
                         <TextBlock Text="PRESET" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-                        <ComboBox x:Name="QualityBox" SelectionChanged="Setting_Changed" SelectedIndex="1" Margin="0,0,0,14">
-                                                    <ComboBoxItem Content="Low — fewest nodes" Tag="Low"/>
-                                                    <ComboBoxItem Content="Medium — balanced" Tag="Medium"/>
-                                                    <ComboBoxItem Content="High — faithful curves" Tag="High"/>
-                                                    <ComboBoxItem Content="Very high — maximum fidelity" Tag="VeryHigh"/>
-                                                </ComboBox>
+                        <ComboBox x:Name="QualityBox" SelectionChanged="Setting_Changed" SelectedIndex="1">
+                            <ComboBoxItem Content="Low — fewest nodes" Tag="Low"/>
+                            <ComboBoxItem Content="Medium — balanced" Tag="Medium"/>
+                            <ComboBoxItem Content="High — faithful curves" Tag="High"/>
+                            <ComboBoxItem Content="Very high — maximum fidelity" Tag="VeryHigh"/>
+                        </ComboBox>
+                        <TextBlock x:Name="PresetDesc" Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                   Margin="0,5,0,12" Text="Balanced: good curves at a moderate node count."/>
 
                         <CheckBox x:Name="AutoColorsCheck" Content="Automatic colour count" IsChecked="True"
-                                  Checked="Setting_Changed" Unchecked="Setting_Changed"/>
+                                  Checked="Setting_Changed" Unchecked="Setting_Changed"
+                                  ToolTip="Picks the palette size by measuring rendered fidelity. Turn off to set the count yourself."/>
+
                         <Grid Margin="0,6,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Colours" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="ColorsValue" Grid.Column="1" Text="12" Style="{StaticResource Caption}"/>
+                            <TextBlock Text="Colours" Style="{StaticResource RowLabel}"/>
+                            <!-- shows the *detected* count after a trace, instead of a stale slider value -->
+                            <TextBlock x:Name="ColorsValue" Grid.Column="1" Text="Auto" Style="{StaticResource MetricValue}"
+                                       Foreground="{StaticResource Muted}"/>
                         </Grid>
                         <Slider x:Name="ColorsSlider" Minimum="2" Maximum="32" Value="12" TickFrequency="1"
                                 IsSnapToTickEnabled="True" ValueChanged="Slider_Changed" IsEnabled="False"/>
 
-                        <Grid Margin="0,4,0,0">
-                            <TextBlock Text="Smoothness" Style="{StaticResource Caption}"/>
-                            <TextBlock x:Name="SmoothValue" Text="0.50" Style="{StaticResource Caption}" HorizontalAlignment="Right"/>
+                        <Grid Margin="0,2,0,0">
+                            <TextBlock Text="Smoothness" Style="{StaticResource RowLabel}"/>
+                            <TextBlock x:Name="SmoothValue" Text="0.50" Style="{StaticResource MetricValue}"
+                                       HorizontalAlignment="Right"/>
                         </Grid>
-                        <Slider x:Name="SmoothSlider" Minimum="0" Maximum="1" Value="0.5" ValueChanged="Slider_Changed"/>
+                        <Slider x:Name="SmoothSlider" Minimum="0" Maximum="1" Value="0.5" ValueChanged="Slider_Changed"
+                                ToolTip="Contour smoothing strength. Below ~0.2 the staircase survives; above ~0.8 thin rings shrink."/>
 
-                        <Grid>
-                            <TextBlock Text="Min region (px)" Style="{StaticResource Caption}"/>
-                            <TextBlock x:Name="MinRegionValue" Text="4" Style="{StaticResource Caption}" HorizontalAlignment="Right"/>
-                        </Grid>
-                        <Slider x:Name="MinRegionSlider" Minimum="1" Maximum="64" Value="4" TickFrequency="1"
-                                IsSnapToTickEnabled="True" ValueChanged="Slider_Changed"/>
+                        <!-- ============ advanced ============ -->
+                        <Expander x:Name="AdvancedExpander" IsExpanded="False" Margin="0,10,0,0"
+                                  Foreground="{StaticResource Muted}">
+                            <Expander.Header>
+                                <TextBlock Text="Advanced" Foreground="{StaticResource Muted}" FontWeight="SemiBold" FontSize="11"/>
+                            </Expander.Header>
+                            <StackPanel Margin="0,4,0,0">
 
-                        <Grid>
-                            <TextBlock Text="Corner sensitivity" Style="{StaticResource Caption}"/>
-                            <TextBlock x:Name="CornerValue" Text="0.62" Style="{StaticResource Caption}" HorizontalAlignment="Right"/>
-                        </Grid>
-                        <Slider x:Name="CornerSlider" Minimum="0" Maximum="0.95" Value="0.62" ValueChanged="Slider_Changed"/>
-                        <CheckBox x:Name="RemoveBgCheck" Content="Remove flat background" Checked="Setting_Changed" Unchecked="Setting_Changed"/>
-                        <CheckBox x:Name="StrokeCheck" Content="Detect thin strokes (line art)" IsChecked="False"
-                                  Checked="Setting_Changed" Unchecked="Setting_Changed"/>
-                        <CheckBox x:Name="GradientCheck" Content="Gradient fills (soft shading)" IsChecked="True"
-                                  Checked="Setting_Changed" Unchecked="Setting_Changed"
-                                  ToolTip="Fits a linear or radial ramp, or a small patch mesh, to regions whose shading is smooth. Only used when the model genuinely explains the region."/>
-                        <CheckBox x:Name="ShowNodesCheck" Content="Show Bézier nodes" Checked="View_Toggled" Unchecked="View_Toggled"/>
+                                <TextBlock Text="SHAPE" Style="{StaticResource SectionLabel}" Margin="0,4,0,4"/>
+
+                                <Grid>
+                                    <TextBlock Text="Min region (px)" Style="{StaticResource RowLabel}"
+                                               ToolTip="Regions smaller than this are absorbed into a neighbour. Raise it to drop speckle paths."/>
+                                    <TextBlock x:Name="MinRegionValue" Text="4" Style="{StaticResource MetricValue}" HorizontalAlignment="Right"/>
+                                </Grid>
+                                <Slider x:Name="MinRegionSlider" Minimum="1" Maximum="64" Value="4" TickFrequency="1"
+                                        IsSnapToTickEnabled="True" ValueChanged="Slider_Changed"
+                                        ToolTip="Regions smaller than this many pixels are absorbed. The cheapest way to drop speckle."/>
+
+                                <Grid>
+                                    <TextBlock Text="Corner sensitivity" Style="{StaticResource RowLabel}"
+                                               ToolTip="How eagerly sharp turns become corner nodes instead of smooth curve. Higher keeps more corners."/>
+                                    <TextBlock x:Name="CornerValue" Text="0.62" Style="{StaticResource MetricValue}" HorizontalAlignment="Right"/>
+                                </Grid>
+                                <Slider x:Name="CornerSlider" Minimum="0" Maximum="0.95" Value="0.62" ValueChanged="Slider_Changed"
+                                        ToolTip="Higher keeps more sharp corners; lower rounds them off."/>
+
+                                <Grid Margin="0,8,0,0">
+                                    <TextBlock Text="Simplify" Style="{StaticResource RowLabel}"
+                                               ToolTip="Scales the fit and simplify tolerances: fewer nodes, slightly higher fit error. 0 leaves the preset untouched."/>
+                                    <TextBlock x:Name="SimplifyValue" Text="off" Style="{StaticResource MetricValue}" HorizontalAlignment="Right"/>
+                                </Grid>
+                                <Slider x:Name="SimplifySlider" Minimum="0" Maximum="0.8" Value="0" ValueChanged="Slider_Changed"
+                                        ToolTip="Trades nodes for fit error. 0 = preset default; higher emits fewer curve nodes."/>
+
+                                <TextBlock Text="BACKGROUND" Style="{StaticResource SectionLabel}"/>
+                                <CheckBox x:Name="RemoveBgCheck" Content="Remove flat background" Checked="Setting_Changed" Unchecked="Setting_Changed"
+                                          ToolTip="Drops the dominant flat colour so the export has a transparent background."/>
+                                <TextBlock x:Name="BgHint" Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                           Foreground="{StaticResource Warn}" Visibility="Collapsed" Margin="2,2,0,4"/>
+                                <Button x:Name="BgHintButton" Content="Remove background" Click="BgHint_Click"
+                                        Style="{StaticResource SecondaryButton}" Visibility="Collapsed"
+                                        HorizontalAlignment="Left" Padding="10,4" Margin="0,0,0,4"/>
+
+                                <TextBlock Text="DETECTION" Style="{StaticResource SectionLabel}"/>
+                                <CheckBox x:Name="StrokeCheck" Content="Detect thin strokes (line art)"
+                                          Checked="Setting_Changed" Unchecked="Setting_Changed"
+                                          ToolTip="Centreline pass for ink thinner than a fill can represent. Off by default: plain fills win on most art."/>
+                                <CheckBox x:Name="GradientCheck" Content="Gradient fills (soft shading)" IsChecked="True"
+                                          Checked="Setting_Changed" Unchecked="Setting_Changed"
+                                          ToolTip="Fits a linear or radial ramp (or a small patch mesh) where shading is smooth. Result panel reports how many were accepted."/>
+
+                                <TextBlock Text="PRE-PROCESS (ROUGH SOURCES)" Style="{StaticResource SectionLabel}"/>
+                                <CheckBox x:Name="DenoiseCheck" Content="Denoise (3×3 median)"
+                                          Checked="Setting_Changed" Unchecked="Setting_Changed"
+                                          ToolTip="Removes single-pixel JPEG speckle before tracing. Measured on a noisy JPEG logo it raised coverage 96.4% → 97.0% but also raised node count, so check the result panel."/>
+                                <CheckBox x:Name="UpscaleCheck" Content="Upscale 2× before tracing"
+                                          Checked="Setting_Changed" Unchecked="Setting_Changed"
+                                          ToolTip="Bilinear 2× so curve nodes land on a finer grid. Costs ~4× trace time and many more nodes; measured +0.6 pp coverage."/>
+                                <Grid Margin="0,6,0,0">
+                                    <TextBlock Text="Contrast" Style="{StaticResource RowLabel}"
+                                               ToolTip="Contrast gain about mid-grey. Useful for washed-out scans; 1.00 is off."/>
+                                    <TextBlock x:Name="ContrastValue" Text="1.00" Style="{StaticResource MetricValue}" HorizontalAlignment="Right"/>
+                                </Grid>
+                                <Slider x:Name="ContrastSlider" Minimum="0.6" Maximum="1.8" Value="1" ValueChanged="Slider_Changed"
+                                        ToolTip="Contrast about mid-grey. 1.00 leaves the image alone."/>
+
+                                <TextBlock Text="DEBUG" Style="{StaticResource SectionLabel}"/>
+                                <CheckBox x:Name="ShowNodesCheck" Content="Show Bézier nodes" Checked="View_Toggled" Unchecked="View_Toggled"/>
+                            </StackPanel>
+                        </Expander>
 
                         <Button x:Name="TraceButton" Content="Trace image" Style="{StaticResource AccentButton}"
-                                Click="TraceButton_Click" Margin="0,16,0,0" Padding="12,9" IsEnabled="False"/>
+                                Click="TraceButton_Click" Margin="0,16,0,0" Padding="12,9" IsEnabled="False"
+                                ToolTip="Re-trace now (T). Settings also re-trace automatically after a short pause."/>
 
+                        <!-- ============ result ============ -->
                         <Border Background="{StaticResource Panel2}" CornerRadius="8" Padding="12" Margin="0,16,0,0">
                             <StackPanel>
-                                <TextBlock Text="RESULT" Style="{StaticResource Caption}" Margin="0,0,0,8"/>
+                                <Grid Margin="0,0,0,8">
+                                    <TextBlock Text="RESULT" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                                    <Border x:Name="QualityBadge" Style="{StaticResource Badge}" HorizontalAlignment="Right"
+                                            Visibility="Collapsed">
+                                        <TextBlock x:Name="QualityBadgeText" Text="—" FontSize="10" FontWeight="SemiBold"/>
+                                    </Border>
+                                </Grid>
+
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="Colours" Style="{StaticResource Caption}"/>
-                                        <TextBlock Text="Paths" Style="{StaticResource Caption}"/>
-                                        <TextBlock Text="Nodes" Style="{StaticResource Caption}"/>
-                                        <TextBlock Text="Strokes" Style="{StaticResource Caption}"/>
-                                        <TextBlock Text="Fit error (mean/max)" Style="{StaticResource Caption}"/>
-                                        <TextBlock Text="Coverage" Style="{StaticResource Caption}"/>
-                                        <TextBlock Text="Time" Style="{StaticResource Caption}"/>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Colours" Style="{StaticResource MetricLabel}"/>
+                                        <TextBlock Text="Gradients" Style="{StaticResource MetricLabel}"/>
+                                        <TextBlock Text="Paths" Style="{StaticResource MetricLabel}"/>
+                                        <TextBlock Text="Nodes" Style="{StaticResource MetricLabel}"/>
+                                        <TextBlock Text="Strokes" Style="{StaticResource MetricLabel}"/>
+                                        <TextBlock Text="Fit error" Style="{StaticResource MetricLabel}"/>
+                                        <TextBlock Text="Coverage" Style="{StaticResource MetricLabel}"/>
+                                        <TextBlock Text="Time" Style="{StaticResource MetricLabel}"/>
+                                        <TextBlock Text="SVG size" Style="{StaticResource MetricLabel}"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" HorizontalAlignment="Right">
-                                        <TextBlock x:Name="StatColors" Text="—" HorizontalAlignment="Right"/>
-                                        <TextBlock x:Name="StatPaths" Text="—" HorizontalAlignment="Right"/>
-                                        <TextBlock x:Name="StatNodes" Text="—" HorizontalAlignment="Right"/>
-                                        <TextBlock x:Name="StatStrokes" Text="—" HorizontalAlignment="Right"/>
-                                        <TextBlock x:Name="StatFit" Text="—" HorizontalAlignment="Right"/>
-                                        <TextBlock x:Name="StatCoverage" Text="—" HorizontalAlignment="Right"/>
-                                        <TextBlock x:Name="StatTime" Text="—" HorizontalAlignment="Right"/>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock x:Name="StatColors" Text="—" Style="{StaticResource MetricValue}"/>
+                                        <TextBlock x:Name="StatGradients" Text="—" Style="{StaticResource MetricValue}"/>
+                                        <TextBlock x:Name="StatPaths" Text="—" Style="{StaticResource MetricValue}"/>
+                                        <TextBlock x:Name="StatNodes" Text="—" Style="{StaticResource MetricValue}"/>
+                                        <TextBlock x:Name="StatStrokes" Text="—" Style="{StaticResource MetricValue}"/>
+                                        <TextBlock x:Name="StatFit" Text="—" Style="{StaticResource MetricValue}"
+                                                   ToolTip="Mean / max distance between the fitted curve and the traced contour, in pixels."/>
+                                        <TextBlock x:Name="StatCoverage" Text="—" Style="{StaticResource MetricValue}"
+                                                   ToolTip="Share of pixels whose rendered colour matches the source within 48 RGB units."/>
+                                        <TextBlock x:Name="StatTime" Text="—" Style="{StaticResource MetricValue}"/>
+                                        <TextBlock x:Name="StatSvgSize" Text="—" Style="{StaticResource MetricValue}"/>
                                     </StackPanel>
                                 </Grid>
+
+                                <TextBlock x:Name="NodeWarning" Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                           Foreground="{StaticResource Warn}" Visibility="Collapsed" Margin="0,8,0,0"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
             </Border>
 
-            <!-- canvas panel -->
+            <!-- ============ canvas ============ -->
             <Grid Grid.Column="1" Margin="0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="44"/>
@@ -147,66 +238,116 @@
                 </Grid.RowDefinitions>
 
                 <Border Grid.Row="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Stroke}" BorderThickness="0,0,0,1">
-                    <StackPanel Orientation="Horizontal" Margin="8,4" VerticalAlignment="Center">
-                        <Button x:Name="TabOriginal" Content="Original" Style="{StaticResource TabButton}" Click="Tab_Click" Tag="original"/>
-                        <Button x:Name="TabPalette" Content="Palette" Style="{StaticResource TabButton}" Click="Tab_Click" Tag="palette"/>
-                        <Button x:Name="TabRegions" Content="Regions" Style="{StaticResource TabButton}" Click="Tab_Click" Tag="regions"/>
-                        <Button x:Name="TabVector" Content="Vector" Style="{StaticResource TabButton}" Click="Tab_Click" Tag="vector"/>
-                        <Border Width="1" Background="{StaticResource Stroke}" Margin="10,6"/>
-                        <CheckBox x:Name="OverlayCheck" Content="Overlay source" Checked="View_Toggled" Unchecked="View_Toggled" Margin="0,0,0,0"/>
-                    </StackPanel>
+                    <Grid Margin="8,4">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="TabOriginal" Content="Original" Style="{StaticResource TabButton}" Click="Tab_Click" Tag="original"/>
+                            <Button x:Name="TabPalette" Content="Palette" Style="{StaticResource TabButton}" Click="Tab_Click" Tag="palette"/>
+                            <Button x:Name="TabRegions" Content="Regions" Style="{StaticResource TabButton}" Click="Tab_Click" Tag="regions"/>
+                            <Button x:Name="TabVector" Content="Vector" Style="{StaticResource TabButton}" Click="Tab_Click" Tag="vector"/>
+                            <Border Width="1" Background="{StaticResource Stroke}" Margin="10,6"/>
+                            <CheckBox x:Name="OverlayCheck" Content="Outline" Checked="View_Toggled" Unchecked="View_Toggled"
+                                      VerticalAlignment="Center" ToolTip="Draw the traced path outlines over the vector view."/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button x:Name="FitButton" Content="Fit" Click="Fit_Click" Style="{StaticResource SecondaryButton}"
+                                    Padding="9,4" Margin="0,0,6,0" ToolTip="Fit the image to the canvas (0)"/>
+                            <Button x:Name="OneToOneButton" Content="100%" Click="OneToOne_Click" Style="{StaticResource SecondaryButton}"
+                                    Padding="9,4" Margin="0,0,10,0" ToolTip="Actual pixels (1)"/>
+                            <TextBlock x:Name="ZoomLabel" Text="100%" Style="{StaticResource Caption}"
+                                       VerticalAlignment="Center" MinWidth="42" TextAlignment="Right"/>
+                        </StackPanel>
+                    </Grid>
                 </Border>
 
                 <Border Grid.Row="1" Background="#0D0F14" ClipToBounds="True">
                     <Grid>
-                        <Image x:Name="CanvasImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Margin="18"/>
-                        <TextBlock x:Name="HintText" Text="Drop a PNG here, or press “Open image…”"
-                                   Foreground="{StaticResource Muted}" FontSize="13"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <!-- zoom/pan host: the frame sizes itself to the image, the checkerboard sits behind it -->
+                        <Grid x:Name="CanvasHost" ClipToBounds="True" Background="Transparent"
+                              MouseWheel="CanvasHost_MouseWheel"
+                              MouseLeftButtonDown="CanvasHost_MouseDown"
+                              MouseLeftButtonUp="CanvasHost_MouseUp"
+                              MouseMove="CanvasHost_MouseMove"
+                              MouseLeave="CanvasHost_MouseLeave">
+                            <Border x:Name="CanvasFrame" Background="{StaticResource Checker}" HorizontalAlignment="Left"
+                                    VerticalAlignment="Top" RenderTransformOrigin="0,0">
+                                <Border.RenderTransform>
+                                    <TransformGroup>
+                                        <ScaleTransform x:Name="ZoomScale" ScaleX="1" ScaleY="1"/>
+                                        <TranslateTransform x:Name="ZoomPan" X="0" Y="0"/>
+                                    </TransformGroup>
+                                </Border.RenderTransform>
+                                <Image x:Name="CanvasImage" Stretch="None" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Border>
+                        </Grid>
+
+                        <!-- empty state -->
+                        <StackPanel x:Name="HintPanel" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                            <TextBlock Text="Drop an image here" FontSize="17" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                            <TextBlock Text="PNG · JPEG · BMP   —   or press Ctrl+V to paste, Ctrl+O to browse"
+                                       Style="{StaticResource Caption}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                        </StackPanel>
+
                         <Border x:Name="BusyPanel" Background="#B3000000" Visibility="Collapsed">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="Tracing…" FontSize="14" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="BusyText" Text="Tracing…" FontSize="14" HorizontalAlignment="Center"/>
                                 <ProgressBar IsIndeterminate="True" Width="180" Height="4" Margin="0,10,0,0"
                                              Background="#22262F" Foreground="{StaticResource Accent}" BorderThickness="0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- export feedback, with the one action people want next -->
+                        <Border x:Name="ToastPanel" Visibility="Collapsed" Background="#E61E222C"
+                                BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="8"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="16" Padding="12,9">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="ToastText" Text="" VerticalAlignment="Center" MaxWidth="380" TextTrimming="CharacterEllipsis"/>
+                                <Button x:Name="ToastFolder" Content="Open folder" Click="ToastFolder_Click"
+                                        Style="{StaticResource SecondaryButton}" Padding="8,3" Margin="12,0,0,0"/>
+                                <Button Content="✕" Click="ToastClose_Click" Style="{StaticResource SecondaryButton}"
+                                        Padding="7,3" Margin="6,0,0,0"/>
                             </StackPanel>
                         </Border>
                     </Grid>
                 </Border>
             </Grid>
 
-            <!-- palette panel -->
+            <!-- ============ palette ============ -->
             <Border Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Stroke}" BorderThickness="1,0,0,0">
                 <Grid Margin="14,14">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="Palette" Style="{StaticResource H1}" Margin="0,0,0,10"/>
-                    <ListBox x:Name="PaletteList" Grid.Row="1">
+                    <TextBlock Grid.Row="0" Text="Palette" Style="{StaticResource H1}"/>
+                    <TextBlock Grid.Row="1" Text="Untick to exclude from export." Style="{StaticResource Caption}"
+                               TextWrapping="Wrap" Margin="0,4,0,10"/>
+                    <ListBox x:Name="PaletteList" Grid.Row="2">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Border Padding="6,5" Margin="0,1" CornerRadius="6" Background="#1A1E27">
+                                <Border Padding="6,5" Margin="0,2" CornerRadius="6" Background="#1A1E27">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="46"/>
                                         </Grid.ColumnDefinitions>
                                         <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center"
                                                   Click="Palette_Item_Clicked" Margin="0,0,8,0"/>
                                         <Border Grid.Column="1" Width="20" Height="20" CornerRadius="4"
-                                                Background="{Binding Brush}" BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,0,8,0"/>
-                                        <TextBlock Grid.Column="2" Text="{Binding Hex}" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="3" Text="{Binding Share}" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                                                Background="{Binding Brush}" BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,0,10,0"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Hex}" VerticalAlignment="Center"
+                                                   FontFamily="Consolas" FontSize="11"/>
+                                        <TextBlock Grid.Column="3" Text="{Binding Share}" Style="{StaticResource Caption}"
+                                                   VerticalAlignment="Center" TextAlignment="Right"/>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <TextBlock Grid.Row="2" Text="Untick a colour to drop its layer from the export."
-                               Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"/>
                 </Grid>
             </Border>
         </Grid>
@@ -214,9 +355,16 @@
         <!-- ============ status ============ -->
         <Border Grid.Row="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Stroke}" BorderThickness="0,1,0,0">
             <Grid Margin="16,0">
-                <TextBlock x:Name="StatusText" Text="Ready." Style="{StaticResource Caption}" VerticalAlignment="Center"/>
-                <TextBlock Text="independent tracer · no third-party vectoriser" Style="{StaticResource Caption}"
-                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                <!-- two columns: the status text gets the slack and ellipsises instead of sliding under
+                     the shortcut hint -->
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="StatusText" Text="Ready. Drop an image, or press Ctrl+O." Style="{StaticResource Caption}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,16,0"/>
+                <TextBlock Grid.Column="1" Text="T trace · 1–4 views · +/- zoom · 0 fit" Style="{StaticResource Caption}"
+                           VerticalAlignment="Center"/>
             </Grid>
         </Border>
     </Grid>

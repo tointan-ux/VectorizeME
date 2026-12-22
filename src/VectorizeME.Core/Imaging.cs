@@ -62,6 +62,44 @@ namespace VectorizeME.Core
             return o;
         }
 
+        /// <summary>
+        /// Bilinear resize to an exact size, up or down. Needed because pre-processing can change the
+        /// working resolution (a 2x upscale): comparisons must happen at the result's size, not at a
+        /// cap that no longer applies. For a same-size request this is a copy.
+        /// </summary>
+        public ImageBuffer ResizeTo(int nw, int nh)
+        {
+            if (nw == Width && nh == Height) return this;
+            var dst = new ImageBuffer(nw, nh);
+            double sx = (double)Width / nw, sy = (double)Height / nh;
+            for (int y = 0; y < nh; y++)
+            {
+                double fy = (y + 0.5) * sy - 0.5;
+                int y0 = (int)Math.Floor(fy);
+                double wy = fy - y0;
+                int ya = Math.Clamp(y0, 0, Height - 1), yb = Math.Clamp(y0 + 1, 0, Height - 1);
+                for (int x = 0; x < nw; x++)
+                {
+                    double fx = (x + 0.5) * sx - 0.5;
+                    int x0 = (int)Math.Floor(fx);
+                    double wx = fx - x0;
+                    int xa = Math.Clamp(x0, 0, Width - 1), xb = Math.Clamp(x0 + 1, 0, Width - 1);
+                    int o = (y * nw + x) * 4;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        double v00 = Pixels[(ya * Width + xa) * 4 + c];
+                        double v10 = Pixels[(ya * Width + xb) * 4 + c];
+                        double v01 = Pixels[(yb * Width + xa) * 4 + c];
+                        double v11 = Pixels[(yb * Width + xb) * 4 + c];
+                        double top = v00 + (v10 - v00) * wx;
+                        double bot = v01 + (v11 - v01) * wx;
+                        dst.Pixels[o + c] = (byte)Math.Clamp(Math.Round(top + (bot - top) * wy), 0, 255);
+                    }
+                }
+            }
+            return dst;
+        }
+
         public bool HasTransparency()
         {
             for (int i = 3; i < Pixels.Length; i += 4) if (Pixels[i] < 250) return true;
