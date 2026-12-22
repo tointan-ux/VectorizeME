@@ -89,7 +89,9 @@ def fixtures(tmp):
     ptrans.info["transparency"] = 0
     save(ptrans, "palette_trns.png", transparency=0)
     ramp = np.tile(np.arange(0, 256, 8, dtype=np.uint16).reshape(1, -1) * 257, (16, 32))
-    g16 = Image.fromarray(ramp, "I;16")
+    # Image.frombytes, not fromarray(..., "I;16"): the mode argument moved in Pillow 13 and is gone
+    # from some builds, which made this line fail only on CI.
+    g16 = Image.frombytes("I;16", (ramp.shape[1], ramp.shape[0]), ramp.astype("<u2").tobytes())
     save(g16, "gray16.png")
     expected["gray16.png"] = np.dstack([(ramp >> 8).astype(np.uint8)] * 3)   # 8-bit preview of a 16-bit sample
 
