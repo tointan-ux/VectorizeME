@@ -130,6 +130,10 @@ is kept only for inputs where filling genuinely cannot represent the ink.
 The app is a three-column WPF window: settings and results on the left, canvas in the middle, palette
 on the right.
 
+Double-clicking the executable opens the window on an empty state — launching with no arguments is the
+most common way in, and it used to fall through every startup branch, leaving a windowless process that
+held the exe and blocked the next build.
+
 **State is never contradictory.** With automatic colour count on, the Colours slider is disabled and the
 value reads `Auto: 8` (the count actually used) instead of a stale slider number. The result panel has a
 `Gradients` row that says `none found` when the option is on but every region failed the gates, so you
@@ -146,7 +150,9 @@ paths still flatten onto white, because there the common backdrop is what makes 
 (T is the shortcut). While tracing, the overlay reports elapsed seconds — honest, because the tracer
 cannot report partial progress and a fake percentage would be a lie. Result metrics are label-left,
 value-right pairs, with a quality badge (Excellent ≥ 97%, Good ≥ 93%, else Rough), an estimated SVG size,
-and a warning when the node count is heavy.
+and a warning when the node count is heavy. Coverage is scored with the same rasteriser and tolerance as
+`vme verify`, so the window and the CLI quote the same number; scoring through WPF instead read 1-3 pp
+lower and made the app disagree with its own documentation.
 
 **Export honours the palette.** Unticking a colour now removes its layer from the SVG *and* the EPS. Before
 this change the ticks only affected the preview, so the panel's own instruction was false. After writing a

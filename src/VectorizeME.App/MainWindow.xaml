@@ -96,6 +96,14 @@
                         <Slider x:Name="ColorsSlider" Minimum="2" Maximum="32" Value="12" TickFrequency="1"
                                 IsSnapToTickEnabled="True" ValueChanged="Slider_Changed" IsEnabled="False"/>
 
+                        <!-- Visible without expanding Advanced: this is a nudge, and a nudge inside a
+                             collapsed section does nothing. -->
+                        <TextBlock x:Name="BgHint" Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                   Foreground="{StaticResource Warn}" Visibility="Collapsed" Margin="0,4,0,4"/>
+                        <Button x:Name="BgHintButton" Content="Remove background" Click="BgHint_Click"
+                                Style="{StaticResource SecondaryButton}" Visibility="Collapsed"
+                                HorizontalAlignment="Left" Padding="10,4" Margin="0,0,0,6"/>
+
                         <Grid Margin="0,2,0,0">
                             <TextBlock Text="Smoothness" Style="{StaticResource RowLabel}"/>
                             <TextBlock x:Name="SmoothValue" Text="0.50" Style="{StaticResource MetricValue}"
@@ -142,11 +150,6 @@
                                 <TextBlock Text="BACKGROUND" Style="{StaticResource SectionLabel}"/>
                                 <CheckBox x:Name="RemoveBgCheck" Content="Remove flat background" Checked="Setting_Changed" Unchecked="Setting_Changed"
                                           ToolTip="Drops the dominant flat colour so the export has a transparent background."/>
-                                <TextBlock x:Name="BgHint" Style="{StaticResource Caption}" TextWrapping="Wrap"
-                                           Foreground="{StaticResource Warn}" Visibility="Collapsed" Margin="2,2,0,4"/>
-                                <Button x:Name="BgHintButton" Content="Remove background" Click="BgHint_Click"
-                                        Style="{StaticResource SecondaryButton}" Visibility="Collapsed"
-                                        HorizontalAlignment="Left" Padding="10,4" Margin="0,0,0,4"/>
 
                                 <TextBlock Text="DETECTION" Style="{StaticResource SectionLabel}"/>
                                 <CheckBox x:Name="StrokeCheck" Content="Detect thin strokes (line art)"

@@ -40,13 +40,13 @@ public partial class App : Application
             Screenshot(e.Args[1], e.Args[2]);
             return;
         }
-        if (e.Args.Length >= 1 && !e.Args[0].StartsWith("--"))
-        {
-            var win = new MainWindow();
-            MainWindow = win;
-            win.Show();
-            win.LoadImage(e.Args[0]);
-        }
+        // Interactive launch is the default — INCLUDING with no arguments. Double-clicking the exe is
+        // the most common way to open this app, and it used to fall through every branch: no window,
+        // no shutdown, just a process holding a dispatcher (observed as five windowless orphans).
+        var win = new MainWindow();
+        MainWindow = win;
+        win.Show();
+        if (e.Args.Length >= 1 && !e.Args[0].StartsWith("--")) win.LoadImage(e.Args[0]);
     }
 
     /// <summary>Trace + render through WPF's geometry engine only (independent of the tracer's rasteriser).</summary>

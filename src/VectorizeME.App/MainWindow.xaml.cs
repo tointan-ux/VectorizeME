@@ -404,31 +404,19 @@ public partial class MainWindow : Window
         catch { return "—"; }
     }
 
-    /// <summary>Share of pixels whose traced colour matches the source within tolerance.</summary>
+    /// <summary>
+    /// Coverage scored with the same rasteriser and tolerance as `vme verify`, so the number in the
+    /// window matches the number the CLI reports. Scoring through WPF instead reads 1-3 pp lower
+    /// (its antialiasing blends edge pixels), which made the app disagree with its own docs.
+    /// </summary>
     double ComputeCoverage(VectorizationResult res)
     {
         if (_source == null) return 0;
-        var flat = _source.DownscaleTo(res.Width);
-        // pre-processing can change the working size, so align before comparing
-        if (flat.Width != res.Width || flat.Height != res.Height) flat = flat.ResizeTo(res.Width, res.Height);
-        if (flat.Width != res.Width || flat.Height != res.Height) return 0;
-        var render = Render.RenderVector(res, false);
-        var srcBmp = Render.ToBitmap(flat.FlattenOn(255, 255, 255));
-
-        var srcPix = new byte[srcBmp.PixelWidth * srcBmp.PixelHeight * 4];
-        srcBmp.CopyPixels(srcPix, srcBmp.PixelWidth * 4, 0);
-        var renPix = new byte[render.PixelWidth * render.PixelHeight * 4];
-        render.CopyPixels(renPix, render.PixelWidth * 4, 0);
-
-        long ok = 0; int n = res.Width * res.Height;
-        for (int i = 0; i < n; i++)
-        {
-            int b = i * 4;
-            // BGRA both sides
-            double db = srcPix[b] - renPix[b], dg = srcPix[b + 1] - renPix[b + 1], dr = srcPix[b + 2] - renPix[b + 2];
-            if (Math.Sqrt(dr * dr + dg * dg + db * db) <= 48) ok++;
-        }
-        return 100.0 * ok / n;
+        var src = _source.DownscaleTo(res.Width);
+        if (src.Width != res.Width || src.Height != res.Height) src = src.ResizeTo(res.Width, res.Height);
+        var srcFlat = src.FlattenOn(255, 255, 255);
+        var renFlat = PathRasterizer.Render(res, res.Width, res.Height).FlattenOn(255, 255, 255);
+        return PathRasterizer.Match(srcFlat, renFlat, 48) * 100.0;
     }
 
     // ---------------------------------------------------------------- views
