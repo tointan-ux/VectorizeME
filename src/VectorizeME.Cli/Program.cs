@@ -114,6 +114,7 @@ namespace VectorizeME.Cli
   vme verify <input.png> [--render out.png] [options]
   vme probe <input.png>
   vme debug <input.png>
+  vme selftest                 generate fixtures, trace, re-render, check fidelity + exporters
 
 Options
   --colors N        palette size (default 12)      --auto / --fixed
@@ -130,6 +131,10 @@ Options
 
             string cmd = rawArgs[0];
             var args = rawArgs.Skip(1).ToArray();
+
+            // no input file: generates its own fixtures, so CI needs nothing but a built binary
+            if (cmd == "selftest") return SelfTest.Run();
+
             if (args.Length < 1) { Console.Error.WriteLine("missing input"); return 2; }
 
             if (cmd == "probe") return Probe(args[0]);

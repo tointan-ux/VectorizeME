@@ -56,13 +56,19 @@ namespace VectorizeME.Core
                 }
             }
 
-            // Bit masks for BI_BITFIELDS (32 bpp only here).
-            uint maskR = 0x00FF0000, maskG = 0x0000FF00, maskB = 0x000000FF, maskA = 0xFF000000;
+            // Bit masks for BI_BITFIELDS (32 bpp only here). A 32-bpp BI_RGB bitmap has a *reserved*
+            // fourth byte, not alpha: the spec leaves it undefined, and libjpeg-era writers put
+            // anything there. Only an explicit alpha mask may create transparency.
+            uint maskR = 0x00FF0000, maskG = 0x0000FF00, maskB = 0x000000FF, maskA = 0;
             if (compression == 3)
             {
-                int ms = 14 + dibSize;
+                // BITMAPINFOHEADER has the masks *after* the header; BITMAPV4HEADER (108) and V5 (124)
+                // carry them inside it, right after the 40-byte info header. Using 14 + dibSize for a V4
+                // file reads gamma bytes as masks and turns the image into noise.
+                int ms = 14 + Math.Min(dibSize, 40);
                 maskR = U32(d, ms); maskG = U32(d, ms + 4); maskB = U32(d, ms + 8);
                 if (dibSize >= 56) maskA = U32(d, ms + 12);
+                if (maskA == 0xFFFFFFFF) maskA = 0;          // "all bits" is not a usable alpha mask
             }
 
             bool anyAlpha = false;

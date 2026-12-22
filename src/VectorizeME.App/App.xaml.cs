@@ -27,7 +27,12 @@ public partial class App : Application
                 if (e.Args[i] == "--gradients") grads = true;
                 else if (e.Args[i] == "--colors" && i + 1 < e.Args.Length) forcedColors = int.Parse(e.Args[++i]);
             }
-            Shutdown(SelfTest(e.Args[1], e.Args[2], grads, forcedColors));
+            // Environment.Exit, not Shutdown: Shutdown() from OnStartup leaves the process alive here
+            // (observed as two stray VectorizeME.App.exe processes still holding the exe an hour later),
+            // which then blocks the next build. This path is pure console work, so terminating is right.
+            int code = SelfTest(e.Args[1], e.Args[2], grads, forcedColors);
+            Console.Out.Flush();
+            Environment.Exit(code);
             return;
         }
         if (e.Args.Length >= 3 && e.Args[0] == "--screenshot")

@@ -156,7 +156,8 @@ namespace VectorizeME.Core
                 p = dOff + len + 4;
             }
 
-            if (bitDepth != 8) throw new NotSupportedException($"PNG bit depth {bitDepth} not supported (8 only)");
+            if (bitDepth != 1 && bitDepth != 2 && bitDepth != 4 && bitDepth != 8 && bitDepth != 16)
+                throw new NotSupportedException($"PNG bit depth {bitDepth} not supported");
             if (interlace != 0) throw new NotSupportedException("interlaced PNG not supported");
 
             idat.Position = 0;
@@ -173,7 +174,15 @@ namespace VectorizeME.Core
                 0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4,
                 _ => throw new NotSupportedException($"PNG colour type {colorType} not supported")
             };
-            int stride = width * channels;
+            // Palette and grayscale may pack several pixels per byte (icons and screenshots are often
+            // 1-4 bpp); colour types are 8 or 16 bpp per channel only.
+            if (colorType != 0 && colorType != 3 && bitDepth < 8)
+                throw new NotSupportedException($"PNG colour type {colorType} with bit depth {bitDepth} is invalid");
+
+            int bitsPerPixel = channels * bitDepth;
+            int stride = (width * bitsPerPixel + 7) / 8;
+            int filterBpp = Math.Max(1, bitsPerPixel / 8);      // the filter's "bytes per pixel", min 1
+            int maxValue = bitDepth == 16 ? 255 : (1 << bitDepth) - 1;   // 16-bit samples are read as their high byte
             var img = new ImageBuffer(width, height);
             var prev = new byte[stride];
             var cur = new byte[stride];
@@ -184,25 +193,60 @@ namespace VectorizeME.Core
                 int filter = raw[rp++];
                 Array.Copy(raw, rp, cur, 0, stride);
                 rp += stride;
-                Unfilter(filter, cur, prev, channels);
+                Unfilter(filter, cur, prev, filterBpp);
 
                 for (int x = 0; x < width; x++)
                 {
                     byte r, g, b, a = 255;
-                    int ci = x * channels;
                     switch (colorType)
                     {
-                        case 0: r = g = b = cur[ci]; break;
-                        case 2: r = cur[ci]; g = cur[ci + 1]; b = cur[ci + 2]; break;
+                        case 0:
+                            {
+                                int v = SampleAt(cur, x, 0, channels, bitDepth);
+                                r = g = b = Scale(v, maxValue);
+                                // tRNS on grayscale is a colour key, not a per-entry alpha.
+                                if (trns.Length >= 2)
+                                {
+                                    int key = (trns[0] << 8) | trns[1];
+                                    if (v == (bitDepth == 16 ? key >> 8 : key)) a = 0;
+                                }
+                                break;
+                            }
+                        case 2:
+                            {
+                                r = Scale(SampleAt(cur, x, 0, channels, bitDepth), maxValue);
+                                g = Scale(SampleAt(cur, x, 1, channels, bitDepth), maxValue);
+                                b = Scale(SampleAt(cur, x, 2, channels, bitDepth), maxValue);
+                                if (trns.Length >= 6)
+                                {
+                                    int kr = (trns[0] << 8) | trns[1];
+                                    int kg = (trns[2] << 8) | trns[3];
+                                    int kb = (trns[4] << 8) | trns[5];
+                                    if (r == Scale(kr, 65535) && g == Scale(kg, 65535) && b == Scale(kb, 65535)) a = 0;
+                                }
+                                break;
+                            }
                         case 3:
                             {
-                                int idx = cur[ci];
+                                int idx = SampleAt(cur, x, 0, channels, bitDepth);
+                                if (idx * 3 + 2 >= palette.Length) idx = 0;
                                 r = palette[idx * 3]; g = palette[idx * 3 + 1]; b = palette[idx * 3 + 2];
                                 if (trns.Length > idx) a = trns[idx];
                                 break;
                             }
-                        case 4: r = g = b = cur[ci]; a = cur[ci + 1]; break;
-                        default: r = cur[ci]; g = cur[ci + 1]; b = cur[ci + 2]; a = cur[ci + 3]; break;
+                        case 4:
+                            {
+                                int v = SampleAt(cur, x, 0, channels, bitDepth);
+                                r = g = b = Scale(v, maxValue);
+                                a = Scale(SampleAt(cur, x, 1, channels, bitDepth), maxValue);
+                                break;
+                            }
+                        default:
+                            r = Scale(SampleAt(cur, x, 0, channels, bitDepth), maxValue);
+                            g = Scale(SampleAt(cur, x, 1, channels, bitDepth), maxValue);
+                            b = Scale(SampleAt(cur, x, 2, channels, bitDepth), maxValue);
+                            a = Scale(SampleAt(cur, x, 3, channels, bitDepth), maxValue);
+                            break;
                     }
                     img.Set(x, y, r, g, b, a);
                 }
@@ -210,6 +254,19 @@ namespace VectorizeME.Core
             }
             return img;
         }
+
+        /// <summary>Read one channel of one pixel, honouring packed sub-byte and big-endian 16-bit depths.</summary>
+        static int SampleAt(byte[] row, int x, int channel, int channels, int bitDepth)
+        {
+            int bitIndex = x * channels * bitDepth + channel * bitDepth;
+            int byteIndex = bitIndex >> 3;
+            if (bitDepth == 8) return row[byteIndex];
+            if (bitDepth == 16) return row[byteIndex];          // high byte: 8-bit preview of a 16-bit sample
+            int shift = 8 - bitDepth - (bitIndex & 7);          // MSB-first within the byte
+            return (row[byteIndex] >> shift) & ((1 << bitDepth) - 1);
+        }
+
+        static byte Scale(int v, int maxValue) => maxValue == 255 ? (byte)v : (byte)(v * 255 / Math.Max(1, maxValue));
 
         static void Unfilter(int filter, byte[] cur, byte[] prev, int bpp)
         {

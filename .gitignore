@@ -10,3 +10,7 @@ testout/
 .vs/
 *.user
 *.suo
+
+# python
+__pycache__/
+*.pyc

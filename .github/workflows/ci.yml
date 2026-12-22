@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # The tracer, exporters and CLI are cross-platform, but the WPF app is not, so the full solution
+  # gets built on Windows and the portable projects get tested on Linux (cheaper and faster).
+  build-windows:
+    name: build (full solution, WPF)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet build VectorizeME.sln -c Release --nologo
+
+  selftest:
+    name: trace fidelity (synthetic fixtures)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Build CLI
+        run: dotnet build src/VectorizeME.Cli/VectorizeME.Cli.csproj -c Release --nologo
+
+      # Generates its own fixtures, so it needs no sample images: traces each one, rasterises the
+      # result, and fails if fidelity drops below the calibrated floors.
+      - name: Self-test
+        run: ./src/VectorizeME.Cli/bin/Release/net8.0/VectorizeME.Cli selftest
+
+      - name: Upload traced output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selftest-output
+          path: /tmp/vme-selftest/
+          if-no-files-found: warn
+
+  decoders:
+    name: decoder accuracy (vs PIL)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build CLI
+        run: dotnet build src/VectorizeME.Cli/VectorizeME.Cli.csproj -c Release --nologo
+
+      - name: Install Pillow and numpy
+        run: pip install --quiet pillow numpy
+
+      # PIL writes every fixture and also supplies the reference pixels, so this compares our decode
+      # against an independent decode of the same file rather than against the values we started from.
+      - name: Verify decoders
+        run: python tools/verify_decoders.py src/VectorizeME.Cli/bin/Release/net8.0/VectorizeME.Cli

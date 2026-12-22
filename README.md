@@ -53,7 +53,7 @@ src/VectorizeME.App/bin/Release/net8.0-windows/VectorizeME.App.exe logo.png
 ```
 
 Also `vme convert <in> <out.png>` (decode any supported input to PNG, so a JPEG can be inspected
-losslessly) and `vme probe <in>` (format, size, palette peaks).
+losslessly), `vme probe <in>` (format, size, palette peaks) and `vme selftest` (see below).
 
 ## Pipeline stages
 
@@ -144,6 +144,29 @@ does *not* disable it for filled geometry inside `RenderTargetBitmap` (verified:
 any sample), so the pair should be read as "same geometry, different edge treatment" rather than as a
 budget to close.
 
+### Continuous integration
+
+`vme selftest` generates its own fixtures — flat shapes, a ring with a nested disc, 2 px line art, a
+soft-alpha disc and a gradient panel — then traces each one, rasterises the result and compares it to
+the source. Floors are calibrated per case (99.3–99.5%), so ordinary noise passes and a real drop does
+not. It also asserts that both exporters produce a well-formed header and that the PNG encoder round
+trips bit-exactly, which the pixel comparisons cannot see.
+
+Because the fixtures are generated, CI needs no sample images:
+
+| job | runner | checks |
+|---|---|---|
+| `build-windows` | windows-latest | the **full solution** builds, including the WPF app |
+| `selftest` | ubuntu-latest | trace fidelity floors, exporter headers, PNG round trip |
+| `decoders` | ubuntu-latest | every decoder against PIL on 28 fixtures |
+
+The `decoders` job is the one worth reading: PIL writes each fixture *and* supplies the reference
+pixels, so it compares our decode against an independent decode of the same file. Two fixtures are
+built by hand because PIL cannot express them — a 16-bit grayscale ramp, and a `BITMAPV4HEADER` bitmap
+with a real alpha mask. Both exist because the first CI run proved the claims in the table below were
+optimistic: 1/2/4-bit palette PNG, 16-bit PNG and V4/V5 bit masks were all broken. A CI that only
+repeats what already works is decoration; these two caught four bugs.
+
 ### Input decoders
 
 Both decoders are checked against an independent implementation (PIL) on the same fixtures, comparing
@@ -158,6 +181,10 @@ baseline:
 | JPEG 4:2:2 q85 | 0.02 | 3 | |
 | JPEG grayscale | 0.00 | 1 | |
 | BMP 24 / 32 / 8 bpp | 0.00 | 0 | bit-exact |
+| BMP V4 header + alpha mask | 0.00 | 0 | hand-built fixture; masks read inside the header |
+| PNG palette 1/2/4/8 bpp, tRNS | 0.00 | 0 | packed sub-byte pixels, MSB first |
+| PNG 16-bit grayscale | 0.00 | 0 | high byte, so an 8-bit preview |
+| PNG 1-bit grayscale | 0.00 | 0 | |
 | progressive JPEG (4:4:4, 4:2:0, grayscale, q85–q100) | 0.02 | 3 | refinement scans verified against libjpeg |
 
 The first version of the JPEG decoder measured mean 3.5 and **max 185**: it sampled components at
